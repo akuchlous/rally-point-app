@@ -56,14 +56,6 @@ iframe{border:0;width:100%;height:100%;display:block}
   const save = v => { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch (e) {} };
   const fromApp = origin => { try { return /\.googleusercontent\.com$/.test(new URL(origin).hostname); } catch (e) { return false; } };
 
-  // The app (inside Google's frames) asks for the saved sign-in and tells us when it changes.
-  addEventListener('message', e => {
-    if (!fromApp(e.origin) || !e.data || typeof e.data !== 'object') return;
-    if (e.data.rp === 'get') e.source.postMessage({ rp: 'session', session: load(), home: location.origin + location.pathname }, e.origin);
-    else if (e.data.rp === 'set') save(e.data.session && e.data.session.token ? e.data.session : null);
-    else if (e.data.rp === 'ready') splash.classList.add('gone');
-  });
-
   // Install: Chrome on Android offers it once a service worker is in place; we show our own Install bar.
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   const bar = document.getElementById('install');
@@ -82,6 +74,23 @@ iframe{border:0;width:100%;height:100%;display:block}
     bar.hidden = true; try { localStorage.setItem('rp-install-snooze', Date.now() + 7 * 864e5); } catch (err) {}
   };
   addEventListener('appinstalled', () => { bar.hidden = true; });
+
+  // The app (inside Google's frames) asks for the saved sign-in and tells us when it changes.
+  addEventListener('message', e => {
+    if (!fromApp(e.origin) || !e.data || typeof e.data !== 'object') return;
+    if (e.data.rp === 'get') e.source.postMessage({ rp: 'session', session: load(), home: location.origin + location.pathname, standalone: installed }, e.origin);
+    else if (e.data.rp === 'set') save(e.data.session && e.data.session.token ? e.data.session : null);
+    else if (e.data.rp === 'ready') splash.classList.add('gone');
+    else if (e.data.rp === 'install') { // the app's "Install the app" button (the tap's activation reaches this page)
+      const reply = status => e.source.postMessage({ rp: 'install-result', status }, e.origin);
+      if (installed) return reply('installed');
+      if (!deferred) return reply('unavailable');
+      const d = deferred; deferred = null; bar.hidden = true;
+      d.prompt().then(() => d.userChoice).then(c => reply(c && c.outcome === 'accepted' ? 'installed' : 'dismissed'), () => reply('unavailable'));
+      reply('prompted');
+    }
+  });
+
 }
 </script>
 </body>
