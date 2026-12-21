@@ -18,7 +18,15 @@
    shows the app in a frame, and keeps each phone's sign-in so iPhones don't forget it. */
 html,body{margin:0;height:100%;background:#0d6efd;overflow:hidden}
 body{box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif}
-.wrap{position:relative;height:100%;background:#fff}
+.wrap{position:relative;height:100%;background:#fff;display:flex;flex-direction:column}
+.wrap iframe{flex:1;min-height:0;height:auto}
+#install{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 12px;background:#e7f1ff;color:#052c65;border-bottom:1px solid #b6d4fe;font-size:14px}
+#install[hidden]{display:none}
+#install img{width:32px;height:32px;border-radius:8px}
+#install span{flex:1}
+#install button{border:0;border-radius:18px;min-height:36px;padding:0 16px;font:600 14px system-ui,-apple-system,Roboto,sans-serif;cursor:pointer}
+#install .go{background:#0d6efd;color:#fff}
+#install .x{background:none;color:#052c65;padding:0 10px;font-size:20px}
 
 iframe{border:0;width:100%;height:100%;display:block}
 #splash{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:linear-gradient(160deg,#0d6efd,#6610f2);color:#fff;transition:opacity .3s}
@@ -30,6 +38,7 @@ iframe{border:0;width:100%;height:100%;display:block}
 </head>
 <body>
 <div class="wrap">
+  <div id="install" hidden><img src="icon-192.png" alt=""><span><b>Install Rally Point</b> for a home-screen icon and full screen.</span><button class="go" id="installGo">Install</button><button class="x" id="installX" aria-label="Not now">×</button></div>
   <iframe id="app" title="Rally Point" allow="clipboard-write; web-share"></iframe>
   <div id="splash"><img src="icon-192.png" alt=""><strong>Rally Point</strong><p>Loading…</p></div>
 </div>
@@ -54,6 +63,25 @@ iframe{border:0;width:100%;height:100%;display:block}
     else if (e.data.rp === 'set') save(e.data.session && e.data.session.token ? e.data.session : null);
     else if (e.data.rp === 'ready') splash.classList.add('gone');
   });
+
+  // Install: Chrome on Android offers it once a service worker is in place; we show our own Install bar.
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  const bar = document.getElementById('install');
+  const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  let deferred = null;
+  addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); deferred = e;
+    let snoozed = 0; try { snoozed = +localStorage.getItem('rp-install-snooze') || 0; } catch (err) {}
+    if (!installed && Date.now() > snoozed) bar.hidden = false;
+  });
+  document.getElementById('installGo').onclick = async () => {
+    if (!deferred) return; bar.hidden = true;
+    deferred.prompt(); try { await deferred.userChoice; } catch (err) {} deferred = null;
+  };
+  document.getElementById('installX').onclick = () => {
+    bar.hidden = true; try { localStorage.setItem('rp-install-snooze', Date.now() + 7 * 864e5); } catch (err) {}
+  };
+  addEventListener('appinstalled', () => { bar.hidden = true; });
 }
 </script>
 </body>
